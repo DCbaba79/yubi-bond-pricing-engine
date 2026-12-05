@@ -1,0 +1,9 @@
+{
+  "face_value": "1000",
+  "annual_coupon_rate": "0.05",
+  "coupon_frequency": 2,
+  "maturity_date": "2031-12-31",
+  "settlement_date": "2026-12-05",
+  "yield_to_maturity": "0.06",
+  "day_count": "30/360"
+}

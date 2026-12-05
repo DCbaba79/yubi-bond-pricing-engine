@@ -4,9 +4,9 @@
 
 **Institution & Roll Identifier:** Vellore Institute of Technology Chennai | 23BPS1188
 
-**GitHub Repository Link:** [Pending submission URL]
+**GitHub Repository Link:** https://github.com/DCbaba79/yubi-bond-pricing-engine
 
-**Target Commit Hash:** [Pending frozen commit SHA]
+**Target Commit Hash:** cce220d
 
 ## 1. Problem Definition
 

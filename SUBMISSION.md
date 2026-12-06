@@ -22,7 +22,7 @@ This is an API-and-CLI-oriented system. JSON output is concise and machine consu
 
 ## 4. System Architecture & Technical Approach
 
-The core data model uses frozen dataclasses for `Bond`, `CashFlow`, and `PricingResult`. Python `Decimal` with 28-digit context precision prevents binary floating-point drift. Coupon periods are generated backward from maturity with calendar-month clamping, allowing stable month-end handling. Future cash flows are discounted with $(1+y/f)^n$, where $y$ is annual yield and $f$ is coupon frequency. Yield is solved with bounded binary search over 160 iterations. 30/360, ACT/360, and ACT/365 fraction methods isolate convention differences. Duration weights each discounted cash flow by its period number.
+The core data model uses frozen dataclasses for `Bond`, `CashFlow`, and `PricingResult`. Python `Decimal` with 28-digit context precision prevents binary floating-point drift. Coupon periods are generated backward from maturity with calendar-month clamping, allowing stable month-end handling. Future cash flows are discounted with $(1+y/f)^t$, where $t$ includes the fractional stub period from settlement to the next coupon. Yield is solved with dynamic bracketing followed by bounded binary search over 160 iterations. 30/360, ACT/360, and ACT/365 fraction methods isolate convention differences. Duration weights each discounted cash flow by its period exponent, and the price elasticity of yield is reported as the negative modified duration.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -30,7 +30,7 @@ The engine rejects negative or missing principal, invalid frequencies, unsupport
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-The benchmark prices 10,000 bonds sequentially on Windows Python 3.14. In the recorded run it completed in 0.455168 seconds, or approximately 45.52 microseconds per operation; unit tests complete in 4 milliseconds. The benchmark reports elapsed wall time and an estimated average per-pricing operation. Environment and baseline assumptions are published in `benchmark.py`; the sample uses 1000 face value, 5% annual coupon, semiannual frequency, 2031-12-31 maturity, 2026-12-05 settlement, 6% yield, and 30/360.
+The benchmark prices 10,000 bonds sequentially on Windows Python 3.14. In the corrected run it completed in 3.335105 seconds, or approximately 333.51 microseconds per operation; all 12 unit tests complete in 342 milliseconds. The benchmark reports elapsed wall time and an estimated average per-pricing operation. Environment and baseline assumptions are published in `benchmark.py`; the sample uses 1000 face value, 5% annual coupon, semiannual frequency, 2031-12-31 maturity, 2026-12-05 settlement, 6% yield, and 30/360.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 

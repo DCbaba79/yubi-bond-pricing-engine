@@ -41,6 +41,7 @@ def main() -> None:
         "yield_to_maturity": decimal_json(result_yield),
         "macaulay_duration_years": decimal_json(result.macaulay_duration),
         "modified_duration_years": decimal_json(result.modified_duration),
+        "price_elasticity_of_yield": decimal_json(result.price_elasticity_of_yield),
     }
     print(json.dumps(output, indent=2))
 

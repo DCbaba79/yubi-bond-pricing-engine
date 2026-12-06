@@ -38,6 +38,11 @@ Make equivalents are available with `make test` and `make benchmark` on systems 
 
 Supported day-count conventions are `30/360`, `ACT/360`, and `ACT/365`. Coupon frequencies must evenly divide 12. All monetary and market data are represented with `Decimal` rather than binary floating point.
 
+The JSON result includes clean and dirty price, accrued interest, yield, Macaulay duration,
+modified duration, and the yield elasticity of price. Negative yields and settlements at or
+after maturity are rejected. The engine is intended for standard fixed coupon and zero-coupon
+bonds with regular coupon dates; it does not model call schedules or floating-rate indices.
+
 ## Invariants
 
 - Face value and price inputs must be positive.

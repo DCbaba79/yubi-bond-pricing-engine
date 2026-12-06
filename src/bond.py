@@ -41,6 +41,7 @@ class PricingResult:
     yield_to_maturity: Decimal
     macaulay_duration: Decimal
     modified_duration: Decimal
+    price_elasticity_of_yield: Decimal
 
 
 def d(value: str | int | float | Decimal) -> Decimal:
@@ -139,6 +140,28 @@ def clean_to_dirty(clean_price: Decimal, accrued: Decimal, face_value: Decimal) 
     return clean_price / d(100) * face_value + accrued
 
 
+def stub_period_fraction(
+    bond: Bond,
+    settlement_date: date,
+    day_count: str,
+) -> Decimal:
+    if settlement_date >= bond.maturity_date:
+        return ONE
+
+    future = coupon_dates(bond, settlement_date)
+    if not future:
+        return ONE
+
+    next_coupon = future[0]
+    months = 12 // bond.coupon_frequency
+    period_start = shift_months(next_coupon, -months)
+    elapsed = year_fraction(period_start, settlement_date, day_count)
+    period = year_fraction(period_start, next_coupon, day_count)
+    if period <= ZERO:
+        return ONE
+    return ONE - elapsed / period
+
+
 def price_from_yield(
     bond: Bond,
     settlement_date: date,
@@ -147,33 +170,38 @@ def price_from_yield(
 ) -> PricingResult:
     if yield_to_maturity < ZERO:
         raise ValueError("yield_to_maturity cannot be negative")
+    if settlement_date >= bond.maturity_date:
+        raise ValueError("settlement_date must precede maturity_date")
 
     flows = cash_flow_schedule(bond, settlement_date, day_count)
     if not flows:
-        return PricingResult(ZERO, ZERO, ZERO, yield_to_maturity, ZERO, ZERO)
+        return PricingResult(ZERO, ZERO, ZERO, yield_to_maturity, ZERO, ZERO, ZERO)
 
     coupon = bond.face_value * bond.annual_coupon_rate / d(bond.coupon_frequency)
     periods_per_year = d(bond.coupon_frequency)
     periodic_yield = yield_to_maturity / periods_per_year
+    stub = stub_period_fraction(bond, settlement_date, day_count)
 
     present_values: list[Decimal] = []
     weights: list[Decimal] = []
     dirty = ZERO
-    for index, flow in enumerate(flows, start=1):
+    for index, flow in enumerate(flows):
         if flow.date == bond.maturity_date:
             amount = coupon + bond.face_value
         else:
             amount = coupon
-        discount = (ONE + periodic_yield) ** index
+        period_number = stub + d(index)
+        discount = (ONE + periodic_yield) ** period_number
         pv = amount / discount
         present_values.append(pv)
-        weights.append(d(index) * pv)
+        weights.append(period_number * pv)
         dirty += pv
 
     clean = dirty - accrued_interest(bond, settlement_date, day_count)
     macaulay_periods = sum(weights, ZERO) / dirty
     macaulay_years = macaulay_periods / periods_per_year
     modified = macaulay_years / (ONE + periodic_yield)
+    elasticity = -modified
     clean = (clean / bond.face_value * d(100)).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     dirty = dirty.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
     accrued = accrued_interest(bond, settlement_date, day_count).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
@@ -185,6 +213,7 @@ def price_from_yield(
         yield_to_maturity=yield_to_maturity,
         macaulay_duration=macaulay_years.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP),
         modified_duration=modified.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP),
+        price_elasticity_of_yield=elasticity.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP),
     )
 
 
@@ -197,19 +226,36 @@ def yield_to_maturity(
     market = d(clean_market_price)
     if market <= ZERO:
         raise ValueError("clean_market_price must be positive")
+    if settlement_date >= bond.maturity_date:
+        raise ValueError("settlement_date must precede maturity_date")
 
-    low, high = ZERO, d("1")
     target_dirty = market / d(100) * bond.face_value + accrued_interest(bond, settlement_date, day_count)
+    stub = stub_period_fraction(bond, settlement_date, day_count)
+
+    def dirty_value(yield_value: Decimal) -> Decimal:
+        coupon = bond.face_value * bond.annual_coupon_rate / d(bond.coupon_frequency)
+        periodic_yield = yield_value / d(bond.coupon_frequency)
+        value = ZERO
+        for index, flow in enumerate(cash_flow_schedule(bond, settlement_date, day_count)):
+            amount = coupon + bond.face_value if flow.date == bond.maturity_date else coupon
+            period_number = stub + d(index)
+            value += amount / ((ONE + periodic_yield) ** period_number)
+        return value
+
+    low, high = ZERO, d("0.01")
+    if dirty_value(low) < target_dirty:
+        raise ValueError("clean_market_price is above the zero-yield maximum")
+
+    for _ in range(18):
+        if dirty_value(high) <= target_dirty:
+            break
+        high *= d("2")
+    else:
+        raise ValueError("could not bracket a yield solution")
 
     for _ in range(160):
         mid = (low + high) / d(2)
-        flows = cash_flow_schedule(bond, settlement_date, day_count)
-        coupon = bond.face_value * bond.annual_coupon_rate / d(bond.coupon_frequency)
-        value = ZERO
-        for index, flow in enumerate(flows, start=1):
-            amount = coupon + bond.face_value if flow.date == bond.maturity_date else coupon
-            value += amount / ((ONE + mid / d(bond.coupon_frequency)) ** index)
-        if value > target_dirty:
+        if dirty_value(mid) > target_dirty:
             low = mid
         else:
             high = mid
